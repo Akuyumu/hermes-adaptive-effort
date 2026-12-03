@@ -479,6 +479,33 @@ test('hiding the popup suppresses notices without disabling selector sync', asyn
     'Selector synced for this chat.')
 })
 
+test('a route without effort control shows N/A without a warning notice', () => {
+  const h = makeHarness()
+  h.api.handleDecisionEvent(h.ctx, decision({
+    status: {
+      conversation_id: 'session-1', state: 'unsupported', mode: 'auto',
+      failure: 'effort_control_unsupported',
+      provider: 'provider-a', model: 'model-a', api_mode: 'responses'
+    }
+  }))
+  assert.equal(h.notices.filter(notice => notice.kind === 'warning').length, 0)
+  assert.equal(findEffortChip(h.api.AdaptiveEffortChip()), 'N/A')
+})
+
+test('a real unsupported effort outcome still raises a warning notice', () => {
+  const h = makeHarness()
+  h.api.handleDecisionEvent(h.ctx, decision({
+    status: {
+      conversation_id: 'session-1', state: 'unsupported', mode: 'auto',
+      failure: 'effort_value_unsupported',
+      provider: 'provider-a', model: 'model-a', api_mode: 'responses'
+    }
+  }))
+  const warnings = h.notices.filter(notice => notice.kind === 'warning')
+  assert.equal(warnings.length, 1)
+  assert.equal(warnings[0].title, 'Effort not applied')
+})
+
 test('a missing session.info acknowledgment reports timeout without retrying', async () => {
   const h = makeHarness()
   h.host.requestProfile = async (...args) => { h.calls.push(args) }

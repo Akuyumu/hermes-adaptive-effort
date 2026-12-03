@@ -540,7 +540,7 @@ function notifyDecisionOutcome(record) {
       ownerKey(focus.connectionId, focus.profile) !== ownerKey(record.connectionId, record.profile)) return
   const entry = record.status
   if (!entry || entry.mode === 'off') return
-  if (['failed', 'unsupported'].includes(entry.state)) {
+  if (notifiableFailure(entry)) {
     const reason = outcomeForEntry(entry, entry.mode)
     effortNotice({ kind: 'warning', title: 'Effort not applied', message: `${reason} Request sent unchanged.` })
     return
@@ -637,6 +637,14 @@ function entryForConversation(data, conversationId) {
 function effortForConversation(data, conversationId) {
   const latest = entryForConversation(data, conversationId)
   return latest?.state === 'decided' && typeof latest.target === 'string' ? latest.target : 'N/A'
+}
+
+function notifiableFailure(entry) {
+  if (!entry || !['failed', 'unsupported'].includes(entry.state)) return false
+  // A route with no effort control at all is the normal case for models without
+  // reasoning-effort support: the chip already shows it. Notifying on every
+  // such request only fills the notification centre with duplicate warnings.
+  return entry.failure !== 'effort_control_unsupported'
 }
 
 function outcomeForEntry(entry, mode) {
@@ -741,8 +749,8 @@ function DecisionNotifications({ query, conversationId, ownerMatchesBackend, con
     for (const [route, entry] of latest) {
       const previous = observed.current.latest.get(route)
       const current = { state: entry.state, failure: entry.failure, label: entry.label, target: entry.target }
-      const actionable = entry.state === 'failed' || entry.state === 'unsupported'
-      const wasActionable = previous?.state === 'failed' || previous?.state === 'unsupported'
+      const actionable = notifiableFailure(entry)
+      const wasActionable = notifiableFailure(previous)
       const live = liveFor(connectionId, profile, conversationId)
       if (!live && actionable && (!wasActionable || previous.failure !== current.failure ||
           previous.label !== current.label || previous.target !== current.target) && entry.mode !== 'off') {

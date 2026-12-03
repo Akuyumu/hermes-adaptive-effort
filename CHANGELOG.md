@@ -25,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The Desktop extension no longer raises an `Effort not applied` notification for `effort_control_unsupported`: a model route with no effort control is reported by the chip (`N/A`), so repeated warnings no longer flood the notification centre. Genuine scorer failures and unsupported values still notify.
+
 - The Desktop extension now resets its retained module state on `onDispose` (subscribers, revision counter, chip-display setting/preference, popup and debug flags), so re-registering in the same host process starts clean instead of inheriting stale state.
 - `route_trial.clear_session()` now drops the session's `_LAST` contiguity markers along with its trial state, so a later request in that session can no longer be compared against a stale previous request.
 
