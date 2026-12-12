@@ -10,6 +10,19 @@ Your conversation model still answers the task. You choose the scorer: Jev (the 
 
 The plugin starts **off**. When you enable routing, it changes a supported effort field and can add a missing field on exact registered routes. If classification fails, the original request continues unchanged. A transient scorer HTTP error (408, 429, 500, 502, 503, 504, 529) is retried once, only inside the `timeout_s` deadline; timeouts, other errors and received answers are never retried. After three consecutive scorer failures (timeout, transport, HTTP or malformed answer) the selected scorer is paused for 60 seconds and requests skip it with `scorer_paused`; see `scorer_pause_failures` and `scorer_pause_s` in [Configuration](docs/CONFIGURATION.md). The saved latency is unmeasured. The scorer deadline defaults to the selected provider's value (`timeout_s: 0`; Jev 2 s, custom 10 s, others 3 s), also unmeasured on this plugin's traffic; see [Configuration](docs/CONFIGURATION.md). `/hae status` shows the p95 of the scorer's observed latency (a bucket bound, counts only, this process) once calls have been made: use it to tune `timeout_s`. It also shows how often the scorer chose each effort label on the current route (for example `Effort labels (kimi-k3): low 12 · medium 30 · high 4`), and notes when one label is at least 90% of at least 30 answers, which can mean the scorer collapsed to a fixed effort. Counts are per process and informational only.
 
+## Compatibility with Hermes
+
+This release's network-free checks were run on 2026-12-12 against a fresh checkout of Hermes **v1.0.2** (published 2026-12-11; annotated tag object `1b2bfa83bc7b66bfeafaacacaf711e560df19ee6`, tested commit `750c82d8c6ea29fe0d431cd71d4baef86692eb64`, `git describe --tags --always` = `v1.0.2`). The checkout lived in a temporary directory, `HERMES_SOURCE_ROOT` pointed at it and `agent/reasoning_effort.py` was present.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Tests | `.\scripts\run_tests.ps1 -q` | exit 0 — `1755 passed in 55.07s`, no skips |
+| Lint | `.\scripts\run_lint.ps1` | exit 0 — `All checks passed!` |
+
+The test run emitted a non-blocking warning about falling back to a scratch `--basetemp`. The weekly `Hermes master canary` (run `47908302044`, 2026-12-07) is green against Hermes `master`, but it is non-blocking and predates v1.0.2, so it is context rather than proof for v1.0.2.
+
+This verifies the plugin's own checks against that one Hermes revision. It is not a compatibility guarantee: no scorer call reached a live service, Desktop and TUI rendering were not checked, only Windows and one Python version (3.12.10 in the test venv) were exercised, no local Hermes installation or host was changed, and other versions and platforms were not tested.
+
 ## Quick start
 
 ### 1. Install and enable the plugin

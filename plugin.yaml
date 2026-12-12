@@ -4,7 +4,7 @@
 name: hermes-adaptive-effort
 id: hermes-adaptive-effort
 kind: standalone
-version: 0.7.1
+version: 0.7.2
 description: >
   A Hermes plugin that uses a System One decision model to set the reasoning
   effort of each request. You choose the scorer: Jev, OpenAI Decisions,
