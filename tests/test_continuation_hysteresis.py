@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 import json
 import threading
-import time
 
 import pytest
 
@@ -313,15 +312,8 @@ def test_enabled_sends_unchanged_effort_body_plus_a_separate_noul_call(monkeypat
     for adapter in harness.ADAPTERS:
         for route in harness.ROUTES:
             base = harness.run(monkeypatch, adapter, route, extra_settings=dialogue).requests
-            recorder = harness.run(monkeypatch, adapter, route, extra_settings={
-                **dialogue, "continuation_downgrade_votes": 2})
-            # The empty fake payload makes the effort call fail open, so the
-            # middleware leaves its parallel continuation thread unjoined. Wait
-            # for that thread's request instead of racing the recorder read.
-            deadline = time.monotonic() + 2.0
-            while len(recorder.requests) < 2 and time.monotonic() < deadline:
-                time.sleep(0.01)
-            both = recorder.requests
+            both = harness.run(monkeypatch, adapter, route, extra_settings={
+                **dialogue, "continuation_downgrade_votes": 2}).requests
             assert len(base) == 1 and len(both) == 2, (adapter, route)
             assert base[0] in both, (adapter, route)  # the effort request is byte-identical
             other = next(item for item in both if item != base[0])

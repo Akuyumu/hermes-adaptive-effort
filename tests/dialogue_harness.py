@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -121,6 +122,12 @@ def run(monkeypatch, adapter: str, route: str, *, messages: Optional[List[Dict[s
         request=spec["body"](messages if messages is not None else HISTORY),
         session_id=session, turn_id="turn-1", provider=spec["provider"], model=spec["model"],
         api_mode=spec["api_mode"], **context)
+    # The fake transport returns an empty payload, so the effort call fails open and
+    # the middleware deliberately leaves its parallel continuation thread unjoined.
+    # Join it here so callers reading the recorder see a deterministic request set.
+    for thread in threading.enumerate():
+        if thread is not threading.current_thread() and thread.name == "hae-continuation":
+            thread.join(timeout=2.0)
     return recorder
 
 
