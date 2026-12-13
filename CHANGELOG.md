@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-13
+
 ### Fixed
 
 - Desktop selector sync now treats a successful session-scoped `config.set` as an acknowledgement even when no `session.info` echo arrives, matches the configured `reasoning_effort` as well as the clamped wire level, reports a JSON-RPC error as a failed write, and says which effort the request used when the selector cannot be verified. No change to classification or the request path.
@@ -166,7 +168,8 @@ First tagged pre-release with four routing modes, five scorer providers, and rou
 
 See [full release notes](docs/releases/v0.3.0.md) for validation limits and contract changes.
 
-[Unreleased]: https://github.com/atostivint/hermes-adaptive-effort/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/atostivint/hermes-adaptive-effort/compare/v0.7.3...HEAD
+[0.7.3]: https://github.com/atostivint/hermes-adaptive-effort/releases/tag/v0.7.3
 [0.7.2]: https://github.com/atostivint/hermes-adaptive-effort/releases/tag/v0.7.2
 [0.7.1]: https://github.com/atostivint/hermes-adaptive-effort/releases/tag/v0.7.1
 [0.7.0]: https://github.com/atostivint/hermes-adaptive-effort/releases/tag/v0.7.0
