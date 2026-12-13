@@ -491,7 +491,53 @@ test('a missing session.info acknowledgment reports timeout without retrying', a
   await flush()
   assert.equal(h.calls.length, 1)
   assert.equal(h.api.liveFor('conn-1', 'work', 'session-1').syncReason,
-    'The reasoning selector did not confirm the update.')
+    'This request used high; the session selector could not be verified. Check the model menu.')
+})
+
+test('session.info confirms the configured level when the route clamps the wire level', async () => {
+  const h = makeHarness()
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    h.api.publishSessionInfo(sessionInfo('xhigh', { reasoning_effort: 'high' }))
+  }
+  h.api.handleDecisionEvent(h.ctx, appliedDecision())
+  await flush()
+  assert.equal(h.calls.length, 1)
+  assert.equal(h.api.liveFor('conn-1', 'work', 'session-1').syncReason, 'Selector synced for this chat.')
+  assert.equal(h.notices.length, 1)
+})
+
+test('an accepted session-scoped config.set without an echo is not reported as unconfirmed', async () => {
+  const h = makeHarness()
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    return { result: { key: 'reasoning', value: 'high', scope: 'session' } }
+  }
+  h.api.handleDecisionEvent(h.ctx, appliedDecision())
+  await flush()
+  const pending = h.timers.find(timer => !timer.canceled && timer.ms > 1000)
+  assert.ok(pending, 'session acknowledgment timeout should still be pending')
+  pending.callback()
+  await flush()
+  const reason = h.api.liveFor('conn-1', 'work', 'session-1').syncReason
+  assert.match(reason, /selector write was accepted/)
+  assert.ok(!reason.includes('could not be verified'))
+  assert.equal(h.calls.length, 1)
+  assert.equal(h.notices.at(-1).kind, 'info')
+})
+
+test('a JSON-RPC error from config.set reports a failed selector write', async () => {
+  const h = makeHarness()
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    return { error: { code: 4002, message: 'unknown reasoning value' } }
+  }
+  h.api.handleDecisionEvent(h.ctx, appliedDecision())
+  await flush()
+  assert.equal(h.api.liveFor('conn-1', 'work', 'session-1').syncReason,
+    'Hermes could not update this chat’s reasoning selector.')
+  assert.equal(h.calls.length, 1)
+  assert.equal(h.notices.at(-1).kind, 'warning')
 })
 
 test('focus or model route changing before the scoped write prevents the RPC', async () => {

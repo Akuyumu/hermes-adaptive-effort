@@ -321,7 +321,8 @@ function sessionInfoMatches(event, waiter) {
   const info = event?.payload
   const sessionId = typeof event?.session_id === 'string' ? event.session_id : ''
   return event?.type === SESSION_INFO_EVENT && sourceMatches && info &&
-    sessionId === waiter.sessionId && info.reasoning_effort_wire === waiter.target &&
+    sessionId === waiter.sessionId &&
+    (info.reasoning_effort === waiter.target || info.reasoning_effort_wire === waiter.target) &&
     info.stored_session_id === waiter.conversationId && info.model === waiter.model
 }
 
@@ -489,8 +490,9 @@ async function syncAppliedEffort(ctx, record) {
     model: record.route.model,
     target
   }, remainingMs)
+  let configResult
   try {
-    await host.requestProfile(route, 'config.set', {
+    configResult = await host.requestProfile(route, 'config.set', {
       key: 'reasoning',
       value: target,
       scope: 'session',
@@ -501,13 +503,34 @@ async function syncAppliedEffort(ctx, record) {
     reportSyncIssue('Hermes could not update this chat’s reasoning selector.', 'request_failed')
     return
   }
+  if (configResult && typeof configResult === 'object' && configResult.error) {
+    acknowledgment.cancel()
+    reportSyncIssue('Hermes could not update this chat’s reasoning selector.', 'request_failed')
+    return
+  }
+  // A successful session-scoped write is an acknowledgement in its own right.
+  // The session.info echo is a stronger readout, but an older backend or a
+  // lazily built session may not emit one: that is unverified, not a failure.
+  const reported = configResult && typeof configResult === 'object'
+    ? (configResult.result && typeof configResult.result === 'object' ? configResult.result : configResult)
+    : null
+  const accepted = Boolean(reported && reported.key === 'reasoning' &&
+    String(reported.value ?? '').toLowerCase() === target)
   const acknowledged = await acknowledgment.promise
-  if (!acknowledged) {
-    if (acknowledged === false) reportSyncIssue('The reasoning selector did not confirm the update.', 'not_confirmed')
-    else recordSyncDebug('ack_canceled')
-  } else {
+  if (acknowledged === true) {
     recordSyncDebug('synced')
     setSyncReason('Selector synced for this chat.')
+  } else if (accepted) {
+    recordSyncDebug('write_accepted_echo_missing')
+    const text = `This request used ${effortLabel(target)}; the selector write was accepted but this session did not echo it. Check the model menu.`
+    setSyncReason(text)
+    if (isFocusedFreshDecision(record)) {
+      effortNotice({ kind: 'info', title: 'Effort applied', message: text })
+    }
+  } else if (acknowledged === false) {
+    reportSyncIssue(`This request used ${effortLabel(target)}; the session selector could not be verified. Check the model menu.`, 'not_confirmed')
+  } else {
+    recordSyncDebug('ack_canceled')
   }
 }
 

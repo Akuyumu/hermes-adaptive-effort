@@ -41,6 +41,9 @@ def test_native_selector_rpc_is_explicitly_session_scoped_and_confirmed():
     assert "latestFocus.model !== record.route.model" in sync
     assert "record.selectorSyncSupported" in sync
     assert "host.requestProfile(route, 'config.set'" in sync
+    assert "configResult = await host.requestProfile(route, 'config.set'" in sync
+    assert "configResult.error" in sync
+    assert "info.reasoning_effort === waiter.target" in source
     assert "key: 'reasoning'" in sync
     assert "scope: 'session'" in sync
     assert "session_id: focused.sessionId" in sync

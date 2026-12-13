@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop selector sync now treats a successful session-scoped `config.set` as an acknowledgement even when no `session.info` echo arrives, matches the configured `reasoning_effort` as well as the clamped wire level, reports a JSON-RPC error as a failed write, and says which effort the request used when the selector cannot be verified. No change to classification or the request path.
+
 ## [0.7.2] - 2026-12-12
 
 ### Added
