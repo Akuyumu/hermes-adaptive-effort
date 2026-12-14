@@ -10,5 +10,5 @@ pytest-cov==7.1.0
 # reads YAML through ruamel.
 ruamel.yaml==0.19.1
 # The offline Codex probe tests build real `httpx.Request` objects at the transport boundary.
-httpx==0.28.1
+httpx==0.29.0
 ruff==0.17.6
