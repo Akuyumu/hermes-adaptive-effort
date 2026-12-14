@@ -1,0 +1,54 @@
+name: Dependabot auto-merge
+
+# Patch et minor seulement : les bumps semver-majeurs (paquets ou actions)
+# restent a validation humaine. GitHub effectue la fusion, une fois les checks
+# requis sur master au vert. Idempotent : un auto-merge deja arme est laisse tel
+# quel. Retry borne (3 tentatives, ~5 s) contre les statuts unstable. Aucun
+# checkout de code non fiable, aucun secret expose.
+on: pull_request_target
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  enable-auto-merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v2
+
+      - name: Enable auto-merge (squash) for patch/minor
+        if: contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.metadata.outputs.update-type)
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Idempotence : un auto-merge deja arme est laisse tel quel.
+          existing="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json autoMergeRequest --jq '.autoMergeRequest')"
+          if [ "$existing" != "null" ] && [ -n "$existing" ]; then
+            echo "Auto-merge deja arme pour PR #$PR_NUMBER ; rien a faire."
+            exit 0
+          fi
+
+          # Retry borne : absorbe les erreurs transitoires de statut unstable.
+          for attempt in 1 2 3; do
+            if output="$(gh pr merge "$PR_NUMBER" --auto --squash --repo "$GITHUB_REPOSITORY" 2>&1)"; then
+              echo "Auto-merge arme pour PR #$PR_NUMBER."
+              exit 0
+            fi
+            echo "$output"
+            if printf '%s' "$output" | grep -qiE 'already (enabled|set to (auto-merge|merge))'; then
+              echo "Auto-merge deja arme pour PR #$PR_NUMBER ; succes."
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Tentative $attempt echouee ; nouvel essai dans 5s..."
+              sleep 5
+            fi
+          done
+
+          echo "Echec de l'auto-merge pour PR #$PR_NUMBER apres 3 tentatives."
+          exit 1
