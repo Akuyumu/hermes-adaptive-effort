@@ -27,13 +27,34 @@ import stat
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Mapping, Optional, Tuple
 
 from . import scorer_retry
 
 logger = logging.getLogger(__name__)
+
+
+def validate_endpoint(value: Any) -> Tuple[Optional[str], Optional[str]]:
+    """Return ``(normalized URL, failure)`` for a complete safe HTTP(S) endpoint."""
+    endpoint = str(value or "").strip()
+    if not endpoint:
+        return None, "endpoint_missing"
+    try:
+        parts = urllib.parse.urlsplit(endpoint)
+        # Accessing .port detects malformed/non-numeric/out-of-range port values.
+        _ = parts.port
+        valid = (parts.scheme.lower() in ("http", "https") and bool(parts.hostname)
+                 and "@" not in parts.netloc and "#" not in endpoint
+                 and not any(char.isspace() for char in endpoint))
+    except (ValueError, UnicodeError):
+        valid = False
+        parts = None
+    if not valid or parts is None:
+        return None, "endpoint_invalid"
+    return endpoint, None
 
 #: How long a resolved API key is reused before the secret scope / environment is read again.
 KEY_TTL_S = 30.0

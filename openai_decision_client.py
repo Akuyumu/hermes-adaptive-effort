@@ -28,14 +28,15 @@ _close_response = scorer_http.close_response
 
 
 def _default_transport(request: urllib.request.Request, timeout: float):
-    """POST once to the fixed API endpoint without following redirects."""
+    """POST once to the configured endpoint without following redirects."""
     return scorer_http.default_transport(request, timeout)
 
 
 class OpenAIDecisionClient:
     """Request one bounded rubric score; failures are returned without raising."""
 
-    def __init__(self, *, model: str = DEFAULT_MODEL, api_key: str = "",
+    def __init__(self, *, model: str = DEFAULT_MODEL, endpoint: str = DEFAULT_ENDPOINT,
+                 api_key: str = "",
                  timeout: float = DEFAULT_TIMEOUT_S,
                  max_prompt_chars: int = DEFAULT_MAX_PROMPT_CHARS,
                  classification_instructions: str = "",
@@ -43,7 +44,7 @@ class OpenAIDecisionClient:
                  key_reader: Optional[Callable[[], str]] = None):
         self.model = str(model or DEFAULT_MODEL).strip() or DEFAULT_MODEL
         self.api_key = (api_key or "").strip()
-        self.endpoint = DEFAULT_ENDPOINT
+        self.endpoint = str(endpoint or DEFAULT_ENDPOINT).strip() or DEFAULT_ENDPOINT
         self.timeout = float(timeout) if timeout else DEFAULT_TIMEOUT_S
         self.max_prompt_chars = int(max_prompt_chars or DEFAULT_MAX_PROMPT_CHARS)
         self.classification_instructions = rubric.normalize_classification_instructions(

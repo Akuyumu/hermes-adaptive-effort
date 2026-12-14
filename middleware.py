@@ -70,6 +70,7 @@ DEFAULTS: Dict[str, Any] = {
     "jev_model": _jev_client.JEV_MODEL,
     "scorer_model": "",
     "custom_endpoint": "",
+    "openai_decision_endpoint": _scorers.OPENAI_DECISION_DEFAULT_ENDPOINT,
     "custom_api_format": "systemone",
     "custom_auth": "none",
     "cloudflare_account_id": "",
@@ -1052,6 +1053,10 @@ def _settings() -> Dict[str, Any]:
             "scorer_model", DEFAULTS["scorer_model"]) or "").strip(),
         "custom_endpoint": str(read_setting(
             "custom_endpoint", DEFAULTS["custom_endpoint"]) or "").strip(),
+        "openai_decision_endpoint": str(read_setting(
+            "openai_decision_endpoint", DEFAULTS["openai_decision_endpoint"])
+            or DEFAULTS["openai_decision_endpoint"]).strip()
+        or DEFAULTS["openai_decision_endpoint"],
         "custom_api_format": str(read_setting(
             "custom_api_format", DEFAULTS["custom_api_format"]) or "systemone").strip().lower(),
         "custom_auth": str(read_setting(
@@ -1102,7 +1107,8 @@ def _settings() -> Dict[str, Any]:
     (settings["scorer_endpoint"], settings["scorer_endpoint_effective"]) = \
         _scorers.endpoint_for(settings["scorer_provider"], settings["endpoint"],
                               settings["cloudflare_account_id"], settings["cloudflare_model"],
-                              settings["custom_endpoint"], settings["ollama_endpoint"])
+                              settings["custom_endpoint"], settings["ollama_endpoint"],
+                              settings["openai_decision_endpoint"])
     settings["cloudflare_account_ready"] = _scorers.cloudflare_client.valid_account_id(
         settings["cloudflare_account_id"])
     # This compatibility key has always meant "where the active scorer posts";

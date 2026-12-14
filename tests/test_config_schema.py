@@ -68,6 +68,7 @@ def test_custom_scorer_schema_defaults_and_choices_match_settings():
     schema = _load_manifest()["config_schema"]
     for key, expected_type in (
         ("custom_endpoint", "str"),
+        ("openai_decision_endpoint", "str"),
         ("custom_api_format", "str"),
         ("custom_auth", "str"),
     ):

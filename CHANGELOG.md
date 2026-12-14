@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- New `openai_decision_endpoint` setting (default `https://api.openai.com/v1/decisions`) lets the OpenAI Decisions scorer post through an internal gateway; an invalid URL fails open as `endpoint_invalid`, and `/hae status full` shows the configured endpoint with query values redacted.
+
 ## [0.7.3] - 2026-12-13
 
 ### Fixed

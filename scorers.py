@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional, Tuple
 # jev, cloudflare, nace and ollama stay eager: middleware reads their constants and validators
 # when it builds its defaults and on every settings read. The other adapters load on first use
 # (PEP 562 ``__getattr__`` below), so a profile that never selects them never imports them.
-from . import cloudflare_client, jev_client, nace_client, ollama_client
+from . import cloudflare_client, jev_client, nace_client, ollama_client, scorer_http
 
 _LAZY_ADAPTERS = frozenset({"custom_client", "openai_decision_client", "openrouter_client",
                             "opencode_go_client"})
@@ -31,6 +31,8 @@ OPENROUTER = "openrouter"
 CLOUDFLARE = "cloudflare"
 CUSTOM = "custom"
 OPENAI_DECISION = "openai_decision"
+# Mirrors openai_decision_client.DEFAULT_ENDPOINT so settings defaults avoid the lazy import.
+OPENAI_DECISION_DEFAULT_ENDPOINT = "https://api.openai.com/v1/decisions"
 OPENCODE_GO = "opencode_go"
 NACE = "nace"
 OLLAMA = "ollama"
@@ -91,8 +93,14 @@ def build_client(settings: Dict[str, Any]) -> Tuple[Optional[Any], Optional[str]
     if provider == OPENAI_DECISION:
         try:
             openai_decision_client = __getattr__("openai_decision_client")
+            endpoint, failure = scorer_http.validate_endpoint(
+                settings.get("openai_decision_endpoint")
+                or openai_decision_client.DEFAULT_ENDPOINT)
+            if failure:
+                return None, "endpoint_invalid"
             return openai_decision_client.OpenAIDecisionClient(
                 model=settings.get("scorer_model") or openai_decision_client.DEFAULT_MODEL,
+                endpoint=endpoint,
                 timeout=settings["timeout_s"],
                 max_prompt_chars=settings["prompt_chars"],
                 classification_instructions=settings.get("classification_instructions", ""),
@@ -206,14 +214,16 @@ def credential_required(provider: Any = JEV, custom_auth: Any = "none") -> bool:
 
 def endpoint_for(provider: Any, jev_endpoint: Any, cloudflare_account_id: Any = "",
                  cloudflare_model: Any = cloudflare_client.DEFAULT_MODEL_SELECTOR,
-                 custom_endpoint: Any = "", ollama_endpoint: Any = "") -> Tuple[str, str]:
+                 custom_endpoint: Any = "", ollama_endpoint: Any = "",
+                 openai_decision_endpoint: Any = "") -> Tuple[str, str]:
     """Return the raw and effective endpoint for the selected scorer."""
     selected = str(provider or JEV).strip().lower()
     if selected == OPENROUTER:
         endpoint = __getattr__("openrouter_client").DEFAULT_ENDPOINT
         return endpoint, endpoint
     if selected == OPENAI_DECISION:
-        endpoint = __getattr__("openai_decision_client").DEFAULT_ENDPOINT
+        endpoint = (str(openai_decision_endpoint or "").strip()
+                    or __getattr__("openai_decision_client").DEFAULT_ENDPOINT)
         return endpoint, endpoint
     if selected == OPENCODE_GO:
         endpoint = __getattr__("opencode_go_client").DEFAULT_ENDPOINT

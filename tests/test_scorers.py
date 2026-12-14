@@ -71,6 +71,30 @@ def test_openai_decisions_uses_an_explicit_model_and_shared_guidance():
     assert client.classification_instructions == guidance
 
 
+def test_openai_decisions_default_endpoint_matches_the_client_default():
+    assert scorers.OPENAI_DECISION_DEFAULT_ENDPOINT == openai_decision_client.DEFAULT_ENDPOINT
+    assert middleware.DEFAULTS["openai_decision_endpoint"] == openai_decision_client.DEFAULT_ENDPOINT
+
+
+def test_openai_decisions_uses_the_configured_endpoint():
+    gateway = "https://gate.internal.test/v1/provider/openai/decisions"
+    client, failure = scorers.build_client(settings(
+        scorer_provider="openai_decision", openai_decision_endpoint=gateway))
+    assert failure is None
+    assert client.endpoint == gateway
+    assert scorers.endpoint_for(
+        "openai_decision", "ignored", openai_decision_endpoint=gateway) == (gateway, gateway)
+
+
+def test_openai_decisions_invalid_endpoint_fails_open():
+    for endpoint in ("ftp://gate.internal.test/decisions", "https:///decisions",
+                     "https://user:pass@gate.internal.test/decisions",
+                     "https://gate.internal.test/decisions#frag", "not a url"):
+        assert scorers.build_client(settings(
+            scorer_provider="openai_decision", openai_decision_endpoint=endpoint)) == (
+            None, "endpoint_invalid"), endpoint
+
+
 def test_opencode_go_uses_fixed_endpoint_and_defaults_the_decision_model():
     client, failure = scorers.build_client(settings(scorer_provider="opencode_go"))
     assert failure is None

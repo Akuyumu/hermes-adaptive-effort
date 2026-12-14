@@ -6,7 +6,7 @@ import logging
 import time
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Optional, Sequence, Tuple
+from typing import Any, Callable, Optional, Sequence
 
 from . import rubric
 from . import scorer_http
@@ -20,29 +20,9 @@ API_FORMATS = ("systemone",)
 AUTH_MODES = ("none", "bearer")
 
 
-def validate_endpoint(value: Any) -> Tuple[Optional[str], Optional[str]]:
-    """Return ``(normalized URL, failure)`` for a complete safe HTTP(S) endpoint."""
-    endpoint = str(value or "").strip()
-    if not endpoint:
-        return None, "endpoint_missing"
-    try:
-        parts = urllib.parse.urlsplit(endpoint)
-        # Accessing .port detects malformed/non-numeric/out-of-range port values.
-        _ = parts.port
-        valid = (parts.scheme.lower() in ("http", "https") and bool(parts.hostname)
-                 and "@" not in parts.netloc and "#" not in endpoint
-                 and not any(char.isspace() for char in endpoint))
-    except (ValueError, UnicodeError):
-        valid = False
-        parts = None
-    if not valid or parts is None:
-        return None, "endpoint_invalid"
-    return endpoint, None
-
-
 def safe_endpoint_display(value: Any) -> str:
     """Keep endpoint structure visible while replacing every query value."""
-    endpoint, failure = validate_endpoint(value)
+    endpoint, failure = scorer_http.validate_endpoint(value)
     if failure or endpoint is None:
         return "[invalid endpoint]"
     parts = urllib.parse.urlsplit(endpoint)
@@ -104,7 +84,7 @@ class CustomClient:
                         continuation: bool = False) -> "tuple[Any, Optional[str]]":
         if not isinstance(prompt, str) or not prompt.strip():
             return None, "invalid_prompt"
-        endpoint, failure = validate_endpoint(self.endpoint)
+        endpoint, failure = scorer_http.validate_endpoint(self.endpoint)
         if failure:
             return None, failure
         if self.api_format not in API_FORMATS:

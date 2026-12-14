@@ -101,7 +101,19 @@ settings:
   scorer_provider: openai_decision
 ```
 
-The plugin uses the fixed `https://api.openai.com/v1/decisions` endpoint and defaults to `gpt-6-luna`. `scorer_model` can pass an explicit model, but the [official Decisions guide](https://developers.openai.com/api/docs/guides/decisions) listed only `gpt-6-luna` during the 2026-10-07 review. The API was in public beta at that review.
+The plugin posts to `openai_decision_endpoint`, which defaults to `https://api.openai.com/v1/decisions`, and defaults to `gpt-6-luna`. `scorer_model` can pass an explicit model, but the [official Decisions guide](https://developers.openai.com/api/docs/guides/decisions) listed only `gpt-6-luna` during the 2026-10-07 review. The API was in public beta at that review.
+
+Set `openai_decision_endpoint` to send the same request through an internal gateway, so the OpenAI key stays on the gateway instead of the agent host.
+The value must be a full HTTP(S) URL with a host, without embedded credentials and without a fragment; any other value fails open with `endpoint_invalid`.
+`/hae status full` shows the configured URL on the endpoint line, with query values redacted.
+The gateway still receives the bearer key the plugin resolves for `OPENAI_API_KEY`, so give the agent host a gateway-issued token in that variable instead of the real OpenAI key.
+
+```yaml
+settings:
+  mode: auto
+  scorer_provider: openai_decision
+  openai_decision_endpoint: "https://gate.example.internal/v1/provider/openai/decisions"
+```
 
 For an exact model/API route with a registered effort vocabulary, the adapter asks one choice question containing those named levels and accepts exactly one of them. Other routes use the legacy ordered score question. A refusal, unavailable model or invalid response leaves the original request unchanged.
 
@@ -221,6 +233,7 @@ The defaults below match `middleware.DEFAULTS` and the manifest settings schema.
 | `nace_model` | `drex-v2.0` | Nace Drex model name |
 | `ollama_endpoint` | `http://localhost:11434` | Base URL of the Ollama server; `/v1/chat/completions` is appended |
 | `ollama_model` | empty | Model name already pulled on that server; required when Ollama is selected |
+| `openai_decision_endpoint` | `https://api.openai.com/v1/decisions` | Full HTTP(S) Decisions URL for `openai_decision`; an invalid value fails open as `endpoint_invalid` |
 | `custom_endpoint` | empty | Exact HTTP(S) scoring URL |
 | `custom_api_format` | `systemone` | `systemone` only; `chat_completions` was removed and fails open as `unsupported_api_format`; exact-choice routes require named-choice support |
 | `custom_auth` | `none` | `none` or `bearer` |

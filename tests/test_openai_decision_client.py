@@ -232,3 +232,13 @@ def test_logs_do_not_include_prompt_credential_response_or_exception_details(cap
     assert prompt not in caplog.text
     assert key not in caplog.text
     assert response_detail not in caplog.text
+
+
+def test_posts_to_the_configured_endpoint():
+    transport = FakeTransport(score_response(1.0))
+    client = make_client(transport=transport,
+                         endpoint="https://gate.internal.test/v1/provider/openai/decisions")
+
+    assert client.classify_detail("task text") == (pytest.approx(1.0), None)
+    assert transport.calls[0][0].full_url == (
+        "https://gate.internal.test/v1/provider/openai/decisions")

@@ -154,6 +154,26 @@ def test_openai_decisions_status_reports_default_model_fixed_endpoint_and_creden
     assert "configured: https://api.typesafe.ai" not in rendered
 
 
+def test_openai_decisions_status_shows_the_configured_endpoint_without_query_values(monkeypatch):
+    configured = {
+        "scorer_provider": "openai_decision",
+        "openai_decision_endpoint":
+            "https://gate.internal.test/v1/provider/openai/decisions?token=secret-gate-value",
+    }
+    monkeypatch.setattr(middleware, "_settings_provider",
+                        lambda key, default=None: configured.get(key, default))
+    monkeypatch.setattr(middleware._scorers.openai_decision_client, "_default_key_reader",
+                        lambda: "")
+
+    payload = json.loads(command.handle("status json"))
+    rendered = command.handle("status full")
+    endpoint = "https://gate.internal.test/v1/provider/openai/decisions?token=%5Bredacted%5D"
+    assert payload["settings"]["openai_decision_endpoint"] == endpoint
+    assert payload["settings"]["endpoint_effective"] == endpoint
+    assert f"Endpoint: {endpoint}" in rendered
+    assert "secret-gate-value" not in json.dumps(payload) and "secret-gate-value" not in rendered
+
+
 def test_opencode_go_status_reports_default_model_fixed_endpoint_and_credential(monkeypatch):
     configured = {"scorer_provider": "opencode_go"}
     monkeypatch.setattr(middleware, "_settings_provider",

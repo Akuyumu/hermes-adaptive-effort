@@ -366,7 +366,9 @@ def _status_payload(conversation_id: Optional[str] = None) -> Dict[str, Any]:
     # guidance, an accidentally embedded token). Never expose query values.
     public_settings["custom_endpoint"] = _scorers.safe_endpoint_display(
         settings.get("custom_endpoint", ""))
-    if settings["scorer_provider"] == _scorers.CUSTOM:
+    public_settings["openai_decision_endpoint"] = _scorers.safe_endpoint_display(
+        settings.get("openai_decision_endpoint", ""))
+    if settings["scorer_provider"] in (_scorers.CUSTOM, _scorers.OPENAI_DECISION):
         for key in ("scorer_endpoint", "scorer_endpoint_effective", "endpoint_effective"):
             public_settings[key] = _scorers.safe_endpoint_display(settings.get(key, ""))
     decision_state = _middleware.session_state()
