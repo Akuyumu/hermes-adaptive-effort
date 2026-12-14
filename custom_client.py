@@ -21,13 +21,24 @@ AUTH_MODES = ("none", "bearer")
 
 
 def safe_endpoint_display(value: Any) -> str:
-    """Keep endpoint structure visible while replacing every query value."""
+    """Keep endpoint structure visible while masking every query value and bare parameter."""
     endpoint, failure = scorer_http.validate_endpoint(value)
     if failure or endpoint is None:
         return "[invalid endpoint]"
     parts = urllib.parse.urlsplit(endpoint)
-    query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-    safe_query = urllib.parse.urlencode([(name, "[redacted]") for name, _ in query])
+    if not parts.query:
+        return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    safe_segments = []
+    for segment in parts.query.split("&"):
+        if not segment:
+            continue
+        if "=" in segment:
+            name = urllib.parse.unquote_plus(segment.split("=", 1)[0])
+            safe_segments.append(urllib.parse.urlencode([(name, "[redacted]")]))
+        else:
+            # A valueless parameter (for example ?sk-token) may itself be the secret.
+            safe_segments.append(urllib.parse.quote("[redacted]", safe=""))
+    safe_query = "&".join(safe_segments)
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, safe_query, ""))
 
 

@@ -146,6 +146,20 @@ def test_adaptive_effort_routes_schema_matches_the_default():
     assert "never injects" in description
 
 
+def test_gateway_endpoint_schema_matches_the_default():
+    schema = _load_manifest()["config_schema"]
+    entry = schema["scorer_gateway_endpoint"]
+    assert entry["type"] == "str"
+    assert entry["default"] == middleware.DEFAULTS["scorer_gateway_endpoint"] == ""
+    description = entry["description"]
+    assert "verbatim" in description
+    assert "endpoint_invalid" in description
+    assert "redacted" in description
+    for provider in ("jev", "openai_decision", "opencode_go", "openrouter", "cloudflare",
+                     "nace", "ollama", "custom"):
+        assert provider in description
+
+
 def test_config_schema_declares_no_secret():
     schema = _load_manifest()["config_schema"]
     types = {key: entry.get("type") for key, entry in schema.items()}

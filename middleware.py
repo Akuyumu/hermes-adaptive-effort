@@ -71,6 +71,7 @@ DEFAULTS: Dict[str, Any] = {
     "scorer_model": "",
     "custom_endpoint": "",
     "openai_decision_endpoint": _scorers.OPENAI_DECISION_DEFAULT_ENDPOINT,
+    "scorer_gateway_endpoint": "",
     "custom_api_format": "systemone",
     "custom_auth": "none",
     "cloudflare_account_id": "",
@@ -1027,6 +1028,15 @@ def _settings() -> Dict[str, Any]:
         timeout_configured = 0.0
     timeout_effective = (timeout_configured if timeout_configured > 0
                          else _scorers.default_timeout_s(scorer_provider))
+    raw_openai_decision_endpoint = read_setting(
+        "openai_decision_endpoint", DEFAULTS["openai_decision_endpoint"])
+    if raw_openai_decision_endpoint is None or raw_openai_decision_endpoint == "":
+        openai_decision_endpoint = DEFAULTS["openai_decision_endpoint"]
+    else:
+        raw_endpoint_text = str(raw_openai_decision_endpoint)
+        # Keep whitespace-only values intact so build_client fails open with
+        # endpoint_invalid instead of silently substituting the default URL.
+        openai_decision_endpoint = raw_endpoint_text.strip() or raw_endpoint_text
 
     settings = {
         "mode": mode,
@@ -1053,10 +1063,9 @@ def _settings() -> Dict[str, Any]:
             "scorer_model", DEFAULTS["scorer_model"]) or "").strip(),
         "custom_endpoint": str(read_setting(
             "custom_endpoint", DEFAULTS["custom_endpoint"]) or "").strip(),
-        "openai_decision_endpoint": str(read_setting(
-            "openai_decision_endpoint", DEFAULTS["openai_decision_endpoint"])
-            or DEFAULTS["openai_decision_endpoint"]).strip()
-        or DEFAULTS["openai_decision_endpoint"],
+        "openai_decision_endpoint": openai_decision_endpoint,
+        "scorer_gateway_endpoint": str(read_setting(
+            "scorer_gateway_endpoint", DEFAULTS["scorer_gateway_endpoint"]) or "").strip(),
         "custom_api_format": str(read_setting(
             "custom_api_format", DEFAULTS["custom_api_format"]) or "systemone").strip().lower(),
         "custom_auth": str(read_setting(
@@ -1108,7 +1117,8 @@ def _settings() -> Dict[str, Any]:
         _scorers.endpoint_for(settings["scorer_provider"], settings["endpoint"],
                               settings["cloudflare_account_id"], settings["cloudflare_model"],
                               settings["custom_endpoint"], settings["ollama_endpoint"],
-                              settings["openai_decision_endpoint"])
+                              settings["openai_decision_endpoint"],
+                              settings["scorer_gateway_endpoint"])
     settings["cloudflare_account_ready"] = _scorers.cloudflare_client.valid_account_id(
         settings["cloudflare_account_id"])
     # This compatibility key has always meant "where the active scorer posts";

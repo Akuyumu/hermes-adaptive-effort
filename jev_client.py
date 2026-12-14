@@ -111,13 +111,16 @@ class JevClient:
     """Ask Jev one score question about a prompt. Never raises out of ``classify``."""
 
     def __init__(self, *, api_key: str = "", endpoint: str = DEFAULT_ENDPOINT,
+                 gateway_endpoint: str = "",
                  model: str = JEV_MODEL, timeout: float = DEFAULT_TIMEOUT_S,
                  max_prompt_chars: int = DEFAULT_MAX_PROMPT_CHARS,
                  classification_instructions: str = "",
                  transport: Optional[Callable[..., Any]] = None,
                  key_reader: Optional[Callable[[], str]] = None):
         self.api_key = (api_key or "").strip()
-        self.endpoint = normalize_endpoint(endpoint or DEFAULT_ENDPOINT)
+        # A generic gateway URL is a complete route: use it verbatim, never normalize it.
+        self.endpoint = (str(gateway_endpoint or "").strip()
+                         or normalize_endpoint(endpoint or DEFAULT_ENDPOINT))
         self.model = str(model or JEV_MODEL).strip() or JEV_MODEL
         self.timeout = float(timeout) if timeout else DEFAULT_TIMEOUT_S
         self.max_prompt_chars = int(max_prompt_chars or DEFAULT_MAX_PROMPT_CHARS)

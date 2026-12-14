@@ -78,6 +78,21 @@ A secrets manager can supply the environment before launch. The plugin reads Her
 
 ## Configure your scorer
 
+### Route any scorer through a gateway endpoint
+
+`scorer_gateway_endpoint` (empty by default) sends the **selected** scorer's existing request to one operator-supplied full HTTP(S) URL instead of that provider's own endpoint setting or fixed default. It applies to every scorer provider: Jev, OpenAI Decisions, OpenCode Go, OpenRouter, Cloudflare, Nace, Ollama and custom. Only the selected provider is affected; credentials, required settings, request bodies, headers and timeouts stay exactly as they are for that adapter.
+
+The URL is used verbatim as the complete route: no provider-specific path (`/systemone`, `/v1/chat/completions`, `/v1/decisions`, the Cloudflare account route, and so on) is appended, so point it at the full gateway route for the selected provider's API format. An empty value keeps today's exact behavior and every provider's default endpoint. When both are set, `scorer_gateway_endpoint` takes precedence over `endpoint` (Jev), `openai_decision_endpoint`, `custom_endpoint`, `ollama_endpoint` and `NACE_BASE_URL`; `openai_decision_endpoint` stays its own OpenAI-specific setting and is not an alias.
+
+```yaml
+settings:
+  mode: auto
+  scorer_provider: opencode_go
+  scorer_gateway_endpoint: "https://gate.example.internal/routes/opencode-go/systemone"
+```
+
+The value must be a full HTTP(S) URL with a host, without embedded credentials, without a fragment and without whitespace; any other non-empty value fails open with `endpoint_invalid` and leaves requests untouched. `openai_decision_endpoint` keeps its own default and behavior; when the generic gateway is empty, the OpenAI-specific setting is still used. `/hae status` and `/hae status full` show the configured gateway URL with query values redacted, and an invalid value as `[invalid endpoint]`, so an embedded token in the URL is never printed.
+
 ### Jev
 
 Jev is the default. Obtain `TYPESAFE_API_KEY` from your TypeSafe account.
@@ -234,6 +249,7 @@ The defaults below match `middleware.DEFAULTS` and the manifest settings schema.
 | `ollama_endpoint` | `http://localhost:11434` | Base URL of the Ollama server; `/v1/chat/completions` is appended |
 | `ollama_model` | empty | Model name already pulled on that server; required when Ollama is selected |
 | `openai_decision_endpoint` | `https://api.openai.com/v1/decisions` | Full HTTP(S) Decisions URL for `openai_decision`; an invalid value fails open as `endpoint_invalid` |
+| `scorer_gateway_endpoint` | empty | Full HTTP(S) gateway URL used verbatim by the selected scorer instead of its own endpoint; empty keeps provider defaults; an invalid value fails open as `endpoint_invalid` |
 | `custom_endpoint` | empty | Exact HTTP(S) scoring URL |
 | `custom_api_format` | `systemone` | `systemone` only; `chat_completions` was removed and fails open as `unsupported_api_format`; exact-choice routes require named-choice support |
 | `custom_auth` | `none` | `none` or `bearer` |

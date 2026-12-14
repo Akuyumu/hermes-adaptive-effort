@@ -368,7 +368,12 @@ def _status_payload(conversation_id: Optional[str] = None) -> Dict[str, Any]:
         settings.get("custom_endpoint", ""))
     public_settings["openai_decision_endpoint"] = _scorers.safe_endpoint_display(
         settings.get("openai_decision_endpoint", ""))
-    if settings["scorer_provider"] in (_scorers.CUSTOM, _scorers.OPENAI_DECISION):
+    gateway_configured = bool(str(settings.get("scorer_gateway_endpoint") or "").strip())
+    public_settings["scorer_gateway_endpoint"] = (
+        _scorers.safe_endpoint_display(settings.get("scorer_gateway_endpoint", ""))
+        if gateway_configured else "")
+    if gateway_configured or settings["scorer_provider"] in (_scorers.CUSTOM,
+                                                             _scorers.OPENAI_DECISION):
         for key in ("scorer_endpoint", "scorer_endpoint_effective", "endpoint_effective"):
             public_settings[key] = _scorers.safe_endpoint_display(settings.get(key, ""))
     decision_state = _middleware.session_state()
@@ -447,6 +452,10 @@ def _endpoint_line(settings: Dict[str, Any]) -> str:
     the client POSTs to; when they differ the raw value is shown too, so a base
     URL left in the config is never mistaken for the scoring route.
     """
+    if str(settings.get("scorer_gateway_endpoint") or "").strip():
+        # A configured gateway override is the whole route; never add a provider default note.
+        return str(settings.get("scorer_endpoint_effective")
+                   or settings.get("scorer_gateway_endpoint") or "")
     configured = str(settings.get("endpoint") or "")
     effective = str(settings.get("scorer_endpoint_effective") or configured)
     if settings.get("scorer_provider") in (_scorers.OPENROUTER, _scorers.OPENAI_DECISION,

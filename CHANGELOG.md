@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - New `openai_decision_endpoint` setting (default `https://api.openai.com/v1/decisions`) lets the OpenAI Decisions scorer post through an internal gateway; an invalid URL fails open as `endpoint_invalid`, and `/hae status full` shows the configured endpoint with query values redacted.
+- New `scorer_gateway_endpoint` setting (empty by default): when set to a full HTTP(S) URL, the selected scorer posts its unchanged request to that gateway URL verbatim, overriding the provider's endpoint setting or fixed default for Jev, OpenAI Decisions, OpenCode Go, OpenRouter, Cloudflare, Nace, Ollama and custom. No provider path is appended, credentials/headers/body/timeout are unchanged, empty keeps today's exact behavior, an invalid URL fails open as `endpoint_invalid`, and status shows the URL with query values redacted. For `openai_decision`, this generic gateway takes precedence over `openai_decision_endpoint`, which stays a separate setting.
 
 ## [0.7.3] - 2026-12-13
 

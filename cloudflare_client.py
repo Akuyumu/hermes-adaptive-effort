@@ -62,7 +62,8 @@ def _default_transport(request: urllib.request.Request, timeout: float):
 class CloudflareClient:
     """Ask the selected Clef model for one score using the shared effort rubric."""
 
-    def __init__(self, *, account_id: str, api_key: str = "", timeout: float = DEFAULT_TIMEOUT_S,
+    def __init__(self, *, account_id: str, gateway_endpoint: str = "",
+                 api_key: str = "", timeout: float = DEFAULT_TIMEOUT_S,
                  max_prompt_chars: int = DEFAULT_MAX_PROMPT_CHARS,
                  classification_instructions: str = "",
                  model_selector: str = DEFAULT_MODEL_SELECTOR,
@@ -75,7 +76,9 @@ class CloudflareClient:
         self.classification_instructions = rubric.normalize_classification_instructions(
             classification_instructions)
         self.model_selector = normalize_model_selector(model_selector)
-        self.endpoint = endpoint_for(self.account_id, self.model_selector)
+        # A generic gateway URL is a complete route: use it verbatim, never append a path.
+        self.endpoint = (str(gateway_endpoint or "").strip()
+                         or endpoint_for(self.account_id, self.model_selector))
         self._transport = transport
         self._key_reader = key_reader
 

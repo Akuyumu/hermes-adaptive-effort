@@ -172,13 +172,16 @@ def read_answer(payload: Any,
 class OllamaClient:
     """Ask a local Ollama model for one letter or digit. Never raises out of ``classify``."""
 
-    def __init__(self, *, endpoint: str = DEFAULT_ENDPOINT, model: str = "",
+    def __init__(self, *, endpoint: str = DEFAULT_ENDPOINT, gateway_endpoint: str = "",
+                 model: str = "",
                  timeout: float = DEFAULT_TIMEOUT_S,
                  max_prompt_chars: int = DEFAULT_MAX_PROMPT_CHARS,
                  classification_instructions: str = "",
                  transport: Optional[Callable[..., Any]] = None):
-        self.endpoint = normalize_endpoint(endpoint)
-        self.url = chat_url(self.endpoint)
+        # A generic gateway URL is a complete route: post to it verbatim, never append a path.
+        gateway = str(gateway_endpoint or "").strip()
+        self.endpoint = gateway or normalize_endpoint(endpoint)
+        self.url = gateway or chat_url(self.endpoint)
         self.model = str(model or "").strip()
         self.timeout = float(timeout) if timeout else DEFAULT_TIMEOUT_S
         self.max_prompt_chars = int(max_prompt_chars or DEFAULT_MAX_PROMPT_CHARS)

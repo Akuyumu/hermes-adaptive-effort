@@ -65,11 +65,19 @@ def default_timeout_s(provider: Any) -> float:
 def build_client(settings: Dict[str, Any]) -> Tuple[Optional[Any], Optional[str]]:
     """Build only the explicitly configured adapter; errors are fail-open codes."""
     provider = str(settings.get("scorer_provider") or JEV).strip().lower()
+    if provider not in PROVIDERS:
+        return None, "unsupported_provider"
+    gateway = str(settings.get("scorer_gateway_endpoint") or "").strip()
+    if gateway:
+        gateway, gateway_failure = scorer_http.validate_endpoint(gateway)
+        if gateway_failure:
+            return None, gateway_failure
     if provider == JEV:
         try:
             return jev_client.JevClient(
                 timeout=settings["timeout_s"],
                 endpoint=settings["endpoint"],
+                gateway_endpoint=gateway,
                 model=settings.get("jev_model", jev_client.JEV_MODEL),
                 max_prompt_chars=settings["prompt_chars"],
                 classification_instructions=settings.get("classification_instructions", ""),
@@ -84,6 +92,7 @@ def build_client(settings: Dict[str, Any]) -> Tuple[Optional[Any], Optional[str]
             openrouter_client = __getattr__("openrouter_client")
             return openrouter_client.OpenRouterClient(
                 model=model,
+                endpoint=gateway or openrouter_client.DEFAULT_ENDPOINT,
                 timeout=settings["timeout_s"],
                 max_prompt_chars=settings["prompt_chars"],
                 classification_instructions=settings.get("classification_instructions", ""),
@@ -93,9 +102,14 @@ def build_client(settings: Dict[str, Any]) -> Tuple[Optional[Any], Optional[str]
     if provider == OPENAI_DECISION:
         try:
             openai_decision_client = __getattr__("openai_decision_client")
-            endpoint, failure = scorer_http.validate_endpoint(
-                settings.get("openai_decision_endpoint")
-                or openai_decision_client.DEFAULT_ENDPOINT)
+            raw_endpoint = settings.get("openai_decision_endpoint")
+            if gateway:
+                endpoint = gateway
+            elif raw_endpoint is None or raw_endpoint == "":
+                endpoint = openai_decision_client.DEFAULT_ENDPOINT
+            else:
+                endpoint = str(raw_endpoint)
+            endpoint, failure = scorer_http.validate_endpoint(endpoint)
             if failure:
                 return None, "endpoint_invalid"
             return openai_decision_client.OpenAIDecisionClient(
@@ -112,6 +126,7 @@ def build_client(settings: Dict[str, Any]) -> Tuple[Optional[Any], Optional[str]
             opencode_go_client = __getattr__("opencode_go_client")
             return opencode_go_client.OpenCodeGoClient(
                 model=settings.get("scorer_model") or opencode_go_client.DEFAULT_MODEL,
+                endpoint=gateway or opencode_go_client.DEFAULT_ENDPOINT,
                 timeout=settings["timeout_s"],
                 max_prompt_chars=settings["prompt_chars"],
                 classification_instructions=settings.get("classification_instructions", ""),
@@ -122,6 +137,7 @@ def build_client(settings: Dict[str, Any]) -> Tuple[Optional[Any], Optional[str]
         try:
             return nace_client.NaceClient(
                 endpoint=nace_client.configured_base_url(),
+                gateway_endpoint=gateway,
                 model=settings.get("nace_model") or nace_client.MODEL,
                 timeout=settings["timeout_s"],
                 max_prompt_chars=settings["prompt_chars"],
@@ -134,11 +150,12 @@ def build_client(settings: Dict[str, Any]) -> Tuple[Optional[Any], Optional[str]
         if not model:
             return None, "model_missing"
         endpoint = str(settings.get("ollama_endpoint") or "").strip()
-        if not ollama_client.valid_endpoint(endpoint):
+        if not gateway and not ollama_client.valid_endpoint(endpoint):
             return None, "endpoint_invalid"
         try:
             return ollama_client.OllamaClient(
                 endpoint=endpoint,
+                gateway_endpoint=gateway,
                 model=model,
                 timeout=settings["timeout_s"],
                 max_prompt_chars=settings["prompt_chars"],
@@ -153,6 +170,7 @@ def build_client(settings: Dict[str, Any]) -> Tuple[Optional[Any], Optional[str]
         try:
             return cloudflare_client.CloudflareClient(
                 account_id=account_id,
+                gateway_endpoint=gateway,
                 model_selector=settings.get(
                     "cloudflare_model", cloudflare_client.DEFAULT_MODEL_SELECTOR),
                 timeout=settings["timeout_s"],
@@ -168,7 +186,7 @@ def build_client(settings: Dict[str, Any]) -> Tuple[Optional[Any], Optional[str]
         try:
             custom_client = __getattr__("custom_client")
             return custom_client.CustomClient(
-                endpoint=settings.get("custom_endpoint", ""),
+                endpoint=gateway or settings.get("custom_endpoint", ""),
                 model=model,
                 api_format=settings.get("custom_api_format", "systemone"),
                 auth=settings.get("custom_auth", "none"),
@@ -215,8 +233,13 @@ def credential_required(provider: Any = JEV, custom_auth: Any = "none") -> bool:
 def endpoint_for(provider: Any, jev_endpoint: Any, cloudflare_account_id: Any = "",
                  cloudflare_model: Any = cloudflare_client.DEFAULT_MODEL_SELECTOR,
                  custom_endpoint: Any = "", ollama_endpoint: Any = "",
-                 openai_decision_endpoint: Any = "") -> Tuple[str, str]:
+                 openai_decision_endpoint: Any = "",
+                 gateway_endpoint: Any = "") -> Tuple[str, str]:
     """Return the raw and effective endpoint for the selected scorer."""
+    gateway = str(gateway_endpoint or "").strip()
+    if gateway:
+        # The provider-scoped gateway override is a complete route, used verbatim.
+        return gateway, gateway
     selected = str(provider or JEV).strip().lower()
     if selected == OPENROUTER:
         endpoint = __getattr__("openrouter_client").DEFAULT_ENDPOINT
