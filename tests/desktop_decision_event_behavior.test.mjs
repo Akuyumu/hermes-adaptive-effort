@@ -816,3 +816,257 @@ test('dispose resets retained module state after flushing live subscribers', () 
   })
   assert.equal(flushed, 2, 'emitLiveChange flushes subscribers before the reset')
 })
+
+function canonicalReceipt(overrides = {}) {
+  return {
+    session_id: 'session-1',
+    operation: 'reasoning',
+    effort: 'high',
+    revision: 0,
+    execution_generation: 1,
+    ok: true,
+    value: 'high',
+    ...overrides
+  }
+}
+
+test('a deferred canonical config.set receipt reports a queued change and cancels the echo waiter', async () => {
+  const h = makeHarness({ console: { debug: () => {} } })
+  h.api.applyStatusSettings({ settings: { debug: true } })
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    return canonicalReceipt({ status: 'deferred' })
+  }
+  h.api.handleDecisionEvent(h.ctx, appliedDecision())
+  await flush()
+  assert.equal(h.calls.length, 1)
+  const pending = h.timers.find(timer => !timer.canceled && timer.ms > 1000)
+  assert.equal(pending, undefined, 'the echo waiter should be canceled')
+  for (const timer of h.timers) timer.callback()
+  await flush()
+  assert.equal(h.calls.length, 1)
+  const live = h.api.liveFor('conn-1', 'work', 'session-1')
+  assert.equal(live.syncReason, 'Hermes queued the high selector change for the turn boundary. [debug: write_deferred]')
+  assert.ok(!live.syncReason.includes('Selector synced'))
+  assert.equal(h.api.getDebugLog().at(-1).code, 'write_deferred')
+  assert.equal(h.notices.at(-1).kind, 'info')
+  assert.match(h.notices.at(-1).message, /queued/)
+  assert.ok(!h.notices.some(notice => /could not be verified/.test(notice.message)))
+  assert.ok(!h.notices.some(notice => /Selector synced/.test(notice.message)))
+})
+
+test('a committed canonical config.set receipt without an echo is accepted', async () => {
+  const h = makeHarness()
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    return canonicalReceipt({ status: undefined })
+  }
+  h.api.handleDecisionEvent(h.ctx, appliedDecision())
+  await flush()
+  const pending = h.timers.find(timer => !timer.canceled && timer.ms > 1000)
+  assert.ok(pending, 'session acknowledgment timeout should still be pending')
+  pending.callback()
+  await flush()
+  const reason = h.api.liveFor('conn-1', 'work', 'session-1').syncReason
+  assert.match(reason, /selector write was accepted/)
+  assert.ok(!reason.includes('could not be verified'))
+  assert.equal(h.calls.length, 1)
+  assert.equal(h.notices.at(-1).kind, 'info')
+})
+
+test('a committed canonical receipt followed by a canonical policy session.info reaches synced', async () => {
+  const h = makeHarness()
+  const info = sessionInfo()
+  delete info.payload.stored_session_id
+  info.payload.desktop_protocol = 'hermes-gateway-v1'
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    return canonicalReceipt()
+  }
+  h.api.handleDecisionEvent(h.ctx, appliedDecision())
+  await flush()
+  assert.equal(h.calls.length, 1)
+  assert.ok(h.timers.find(timer => !timer.canceled && timer.ms > 1000),
+    'the echo waiter should still be pending after the write returns')
+  h.api.publishSessionInfo(info)
+  await flush()
+  assert.equal(h.api.liveFor('conn-1', 'work', 'session-1').syncReason, 'Selector synced for this chat.')
+  assert.equal(h.timers.find(timer => !timer.canceled && timer.ms > 1000), undefined)
+})
+
+for (const [name, overrides] of Object.entries({
+  'a wrong session_id': { session_id: 'session-2' },
+  'a wrong operation': { operation: 'model' },
+  'a wrong effort': { effort: 'medium' },
+  'a wrong value': { value: 'medium' },
+  'ok !== true': { ok: false },
+  'an unexpected status': { status: 'applied' },
+  'deferred with a wrong session_id': { status: 'deferred', session_id: 'session-2' },
+  'deferred with a wrong operation': { status: 'deferred', operation: 'model' },
+  'deferred with a wrong effort': { status: 'deferred', effort: 'medium' },
+  'deferred with a wrong value': { status: 'deferred', value: 'medium' },
+  'deferred with ok !== true': { status: 'deferred', ok: false }
+})) {
+  test(`a canonical receipt with ${name} is neither accepted nor treated as deferred`, async () => {
+    const h = makeHarness()
+    h.host.requestProfile = async (...args) => {
+      h.calls.push(args)
+      return canonicalReceipt(overrides)
+    }
+    h.api.handleDecisionEvent(h.ctx, appliedDecision())
+    await flush()
+    const pending = h.timers.find(timer => !timer.canceled && timer.ms > 1000)
+    assert.ok(pending, 'the echo waiter should stay pending for an invalid receipt')
+    pending.callback()
+    await flush()
+    assert.equal(h.calls.length, 1)
+    assert.equal(h.api.liveFor('conn-1', 'work', 'session-1').syncReason,
+      'This request used high; the session selector could not be verified. Check the model menu.')
+    assert.ok(!h.notices.some(notice => /queued/.test(notice.message)))
+  })
+}
+
+test('a canonical policy session.info with an explicit wrong stored_session_id is rejected', async () => {
+  const h = makeHarness({ console: { debug: () => {} } })
+  h.api.applyStatusSettings({ settings: { debug: true } })
+  const info = sessionInfo('high', {
+    stored_session_id: 'session-2', desktop_protocol: 'hermes-gateway-v1'
+  })
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    h.api.publishSessionInfo(info)
+    return canonicalReceipt()
+  }
+  h.api.handleDecisionEvent(h.ctx, appliedDecision())
+  await flush()
+  const pending = h.timers.find(timer => !timer.canceled && timer.ms > 1000)
+  assert.ok(pending, 'a mismatched stored_session_id must not confirm the echo')
+  pending.callback()
+  await flush()
+  const live = h.api.liveFor('conn-1', 'work', 'session-1')
+  assert.ok(!live.syncReason.includes('Selector synced'))
+  assert.match(live.syncReason, /selector write was accepted/)
+  assert.equal(h.api.getDebugLog().at(-1).code, 'write_accepted_echo_missing')
+})
+
+test('a superseded deferred receipt neither cancels the newer echo waiter nor shows a queued toast', async () => {
+  const h = makeHarness()
+  let resolveFirst
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    if (args[2]?.value === 'high') {
+      return new Promise(resolve => { resolveFirst = resolve })
+    }
+    return canonicalReceipt({ effort: 'low', value: 'low', revision: 1 })
+  }
+  const first = appliedDecision()
+  const second = appliedDecision({
+    stream_id: 'stream-2',
+    revision: 2,
+    applied: { id: 8, from: 'high', to: 'low', at: 124 },
+    status: { ...decision().payload.status, target: 'low' }
+  })
+  h.api.handleDecisionEvent(h.ctx, first)
+  await flush()
+  assert.equal(h.calls.length, 1)
+  assert.equal(typeof resolveFirst, 'function')
+  h.api.handleDecisionEvent(h.ctx, second)
+  await flush()
+  assert.equal(h.calls.length, 2)
+
+  resolveFirst(canonicalReceipt({ status: 'deferred' }))
+  await flush()
+  const pending = h.timers.filter(timer => !timer.canceled && timer.ms > 1000)
+  assert.equal(pending.length, 1, 'the newer echo waiter must stay active and uncanceled')
+  assert.ok(!h.notices.some(notice => /queued/.test(notice.message)))
+
+  const info = sessionInfo('low')
+  delete info.payload.stored_session_id
+  info.payload.desktop_protocol = 'hermes-gateway-v1'
+  h.api.publishSessionInfo(info)
+  await flush()
+  assert.equal(h.calls.length, 2)
+  assert.equal(h.api.liveFor('conn-1', 'work', 'session-1').syncReason, 'Selector synced for this chat.')
+  assert.ok(!h.notices.some(notice => /queued/.test(notice.message)))
+})
+
+test('a superseded committed receipt neither shows a stale accepted toast nor displaces the newer sync', async () => {
+  const h = makeHarness()
+  let resolveFirst
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    if (args[2]?.value === 'high') {
+      return new Promise(resolve => { resolveFirst = resolve })
+    }
+    return canonicalReceipt({ effort: 'low', value: 'low', revision: 1 })
+  }
+  const first = appliedDecision()
+  const second = appliedDecision({
+    stream_id: 'stream-2',
+    revision: 2,
+    applied: { id: 8, from: 'high', to: 'low', at: 124 },
+    status: { ...decision().payload.status, target: 'low' }
+  })
+  h.api.handleDecisionEvent(h.ctx, first)
+  await flush()
+  h.api.handleDecisionEvent(h.ctx, second)
+  await flush()
+  assert.equal(h.calls.length, 2)
+
+  resolveFirst(canonicalReceipt())
+  await flush()
+  const pending = h.timers.filter(timer => !timer.canceled && timer.ms > 1000)
+  assert.equal(pending.length, 2, 'both committed-receipt echo waiters should be pending')
+  pending[0].callback()
+  await flush()
+  assert.ok(!h.notices.some(notice => /accepted but this session did not echo/.test(notice.message)))
+  assert.notEqual(h.api.liveFor('conn-1', 'work', 'session-1').syncReason,
+    'This request used high; the selector write was accepted but this session did not echo it. Check the model menu.')
+
+  h.api.publishSessionInfo(sessionInfo('low'))
+  await flush()
+  assert.equal(h.api.liveFor('conn-1', 'work', 'session-1').syncReason, 'Selector synced for this chat.')
+  assert.ok(!h.notices.some(notice => /accepted but this session did not echo/.test(notice.message)))
+})
+
+test('a canonical policy session.info without stored_session_id or the gateway protocol marker is rejected', async () => {
+  const h = makeHarness()
+  const info = sessionInfo()
+  delete info.payload.stored_session_id
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    return canonicalReceipt()
+  }
+  h.api.handleDecisionEvent(h.ctx, appliedDecision())
+  await flush()
+  h.api.publishSessionInfo(info)
+  await flush()
+  const pending = h.timers.find(timer => !timer.canceled && timer.ms > 1000)
+  assert.ok(pending, 'an info snapshot without the protocol marker must not confirm the echo')
+  assert.notEqual(h.api.liveFor('conn-1', 'work', 'session-1').syncReason, 'Selector synced for this chat.')
+  pending.callback()
+  await flush()
+  assert.match(h.api.liveFor('conn-1', 'work', 'session-1').syncReason, /selector write was accepted/)
+})
+
+test('a canonical policy session.info whose runtime id differs from the conversation id is rejected', async () => {
+  const h = makeHarness({ sessionId: 'runtime-8hex', conversationId: 'session-1' })
+  const info = sessionInfo('high', { desktop_protocol: 'hermes-gateway-v1' })
+  delete info.payload.stored_session_id
+  info.session_id = 'runtime-8hex'
+  h.host.requestProfile = async (...args) => {
+    h.calls.push(args)
+    return canonicalReceipt({ session_id: 'runtime-8hex' })
+  }
+  h.api.handleDecisionEvent(h.ctx, appliedDecision())
+  await flush()
+  assert.equal(h.calls.length, 1)
+  h.api.publishSessionInfo(info)
+  await flush()
+  const pending = h.timers.find(timer => !timer.canceled && timer.ms > 1000)
+  assert.ok(pending, 'a runtime id that differs from the conversation id must not confirm the echo')
+  assert.notEqual(h.api.liveFor('conn-1', 'work', 'session-1').syncReason, 'Selector synced for this chat.')
+  pending.callback()
+  await flush()
+  assert.match(h.api.liveFor('conn-1', 'work', 'session-1').syncReason, /selector write was accepted/)
+})

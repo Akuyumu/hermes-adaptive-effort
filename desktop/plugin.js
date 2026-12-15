@@ -320,10 +320,13 @@ function sessionInfoMatches(event, waiter) {
       event?.profile === waiter.profile
   const info = event?.payload
   const sessionId = typeof event?.session_id === 'string' ? event.session_id : ''
+  const conversationMatches = info?.stored_session_id === waiter.conversationId ||
+    (info?.stored_session_id === undefined && info?.desktop_protocol === 'hermes-gateway-v1' &&
+      sessionId === waiter.conversationId)
   return event?.type === SESSION_INFO_EVENT && sourceMatches && info &&
     sessionId === waiter.sessionId &&
     (info.reasoning_effort === waiter.target || info.reasoning_effort_wire === waiter.target) &&
-    info.stored_session_id === waiter.conversationId && info.model === waiter.model
+    conversationMatches && info.model === waiter.model
 }
 
 function publishSessionInfo(event) {
@@ -334,7 +337,7 @@ function publishSessionInfo(event) {
       waiter.settled = true
       waiter.resolve(true)
       waiter.cancelTimeout?.()
-      syncAcks.delete(key)
+      if (syncAcks.get(key) === waiter) syncAcks.delete(key)
     }
   }
 }
@@ -347,7 +350,7 @@ function waitForSessionInfo(ctx, details, timeoutMs) {
   waiter.cancelTimeout = ctx.setTimeout(() => {
     if (!waiter.settled) {
       waiter.settled = true
-      syncAcks.delete(key)
+      if (syncAcks.get(key) === waiter) syncAcks.delete(key)
       waiter.resolve(false)
     }
   }, Math.max(1, timeoutMs))
@@ -355,7 +358,7 @@ function waitForSessionInfo(ctx, details, timeoutMs) {
   return { promise, cancel: () => {
     if (!waiter.settled) {
       waiter.settled = true
-      syncAcks.delete(key)
+      if (syncAcks.get(key) === waiter) syncAcks.delete(key)
       waiter.cancelTimeout?.()
       waiter.resolve(null)
     }
@@ -514,8 +517,22 @@ async function syncAppliedEffort(ctx, record) {
   const reported = configResult && typeof configResult === 'object'
     ? (configResult.result && typeof configResult.result === 'object' ? configResult.result : configResult)
     : null
-  const accepted = Boolean(reported && reported.key === 'reasoning' &&
-    String(reported.value ?? '').toLowerCase() === target)
+  const canonicalReceipt = Boolean(reported && reported.ok === true &&
+    reported.session_id === focused.sessionId && reported.operation === 'reasoning' &&
+    reported.effort === target && reported.value === target)
+  if (canonicalReceipt && reported.status === 'deferred') {
+    acknowledgment.cancel()
+    const debug = recordSyncDebug('write_deferred')
+    const text = `Hermes queued the ${effortLabel(target)} selector change for the turn boundary.${debug}`
+    setSyncReason(text)
+    if (isFocusedFreshDecision(record) &&
+        latestStillMatchesApplication(record, liveFor(record.connectionId, record.profile, record.sessionId), appliedId, target)) {
+      effortNotice({ kind: 'info', title: 'Effort applied', message: text })
+    }
+    return
+  }
+  const accepted = Boolean((canonicalReceipt && reported.status === undefined) ||
+    (reported?.key === 'reasoning' && String(reported.value ?? '').toLowerCase() === target))
   const acknowledged = await acknowledgment.promise
   if (acknowledged === true) {
     recordSyncDebug('synced')
@@ -524,7 +541,8 @@ async function syncAppliedEffort(ctx, record) {
     recordSyncDebug('write_accepted_echo_missing')
     const text = `This request used ${effortLabel(target)}; the selector write was accepted but this session did not echo it. Check the model menu.`
     setSyncReason(text)
-    if (isFocusedFreshDecision(record)) {
+    if (isFocusedFreshDecision(record) &&
+        latestStillMatchesApplication(record, liveFor(record.connectionId, record.profile, record.sessionId), appliedId, target)) {
       effortNotice({ kind: 'info', title: 'Effort applied', message: text })
     }
   } else if (acknowledged === false) {
@@ -573,7 +591,7 @@ function clearSessionAcknowledgments(connectionId, profile, sessionId) {
     waiter.settled = true
     waiter.cancelTimeout?.()
     waiter.resolve(null)
-    syncAcks.delete(key)
+    if (syncAcks.get(key) === waiter) syncAcks.delete(key)
   }
 }
 
@@ -586,7 +604,7 @@ function clearInferredLocalAcknowledgments(event) {
       waiter.settled = true
       waiter.cancelTimeout?.()
       waiter.resolve(null)
-      syncAcks.delete(key)
+      if (syncAcks.get(key) === waiter) syncAcks.delete(key)
     }
   }
 }

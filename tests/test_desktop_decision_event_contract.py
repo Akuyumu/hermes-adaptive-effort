@@ -48,7 +48,9 @@ def test_native_selector_rpc_is_explicitly_session_scoped_and_confirmed():
     assert "scope: 'session'" in sync
     assert "session_id: focused.sessionId" in sync
     assert "latestFocus.sessionId !== focused.sessionId" in sync
-    assert "info.stored_session_id === waiter.conversationId" in source
+    assert "info?.stored_session_id === waiter.conversationId" in source
+    assert "info?.desktop_protocol === 'hermes-gateway-v1'" in source
+    assert "sessionId === waiter.conversationId" in source
     assert "waitForSessionInfo(ctx" in sync
     assert "const deadline = Date.now() + 5000" in source
     assert "const remainingMs = Math.max(1, deadline - Date.now())" in source

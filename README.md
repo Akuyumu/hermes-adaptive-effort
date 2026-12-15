@@ -262,7 +262,7 @@ The plugin's settings page lists every scorer provider and its options. The scre
 
 See the [interface guide](docs/USAGE.md#desktop-and-terminal) for notifications, focused-chat status and the native effort selector.
 
-The chip matches decisions to the chat's stored conversation ID; Desktop's temporary runtime ID is used only for session actions. Both live events and status polling follow this distinction.
+The chip matches decisions to the chat's stored conversation ID; Desktop's temporary runtime ID is used only for session actions. Both live events and status polling follow this distinction. Selector synchronization distinguishes queued, accepted-without-echo, synced and unconfirmed outcomes; canonical Desktop policy snapshots without `stored_session_id` are accepted when marked `hermes-gateway-v1` and the envelope session ID equals both the verified runtime session ID and the stored conversation ID.
 
 ## What to expect
 
