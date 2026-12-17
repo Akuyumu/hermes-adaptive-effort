@@ -2,18 +2,17 @@
 
 Two facts drive this module, both read out of the installed source:
 
-* ``subagent_start`` fires with ``parent_session_id``, ``child_session_id`` and
-  ``child_goal`` (``tools/delegate_tool.py``) BEFORE the child's first request —
-  the hook is invoked at the end of child construction, while the turn itself is
-  submitted later from ``delegate_tool_child_run.py``. So nothing is missed.
+* ``subagent_start`` fires in the caller before the child's first request and
+  supplies ``parent_session_id``, ``child_session_id`` and ``child_goal``.
 * A child is its own ``AIAgent`` with its own ``session_id``, so the parent and
   the child never share a decision key.
-
-The child request's own first user message is the goal the parent wrote, but the
-hook hands that text over verbatim, so the classifier never parses a prompt.
 """
 
 from __future__ import annotations
+
+import sys
+from types import ModuleType
+from unittest.mock import Mock
 
 import pytest
 
@@ -260,13 +259,68 @@ def test_one_jev_call_per_child_not_per_request(monkeypatch):
     assert len(factory.instances) == 1
 
 
-def test_unregistered_session_falls_back_to_its_own_prompt(monkeypatch):
-    """A session we never saw as a child is treated as a normal session."""
+def test_ordinary_session_uses_its_own_prompt(monkeypatch):
     use_settings(monkeypatch, {"mode": "auto", "subagent_mode": "auto"})
-    use_classifier(monkeypatch, Factory(score=0.2))
+    factory = Factory(score=0.2)
+    use_classifier(monkeypatch, factory)
     out = middleware.on_llm_request(**ctx(session="unknown", request=child_request()))
     assert out is not None
     assert out["request"]["reasoning"]["effort"] == "low"
+    assert factory.calls == [child_request()["messages"][-1]["content"]]
+
+
+@pytest.fixture
+def marked_child(monkeypatch):
+    host_context = ModuleType("agent.delegation_context")
+    host_context.is_delegated_child_context = lambda: True
+    monkeypatch.setitem(sys.modules, host_context.__name__, host_context)
+
+
+@pytest.mark.parametrize("mode, subagent_mode", [("auto", "auto"), ("auto", "off"),
+                                                ("off", "auto")])
+@pytest.mark.parametrize("goal", [None, " \n", {"text": "not a goal string"}])
+def test_marked_child_with_no_valid_goal_skips_request(
+        monkeypatch, marked_child, mode, subagent_mode, goal):
+    use_settings(monkeypatch, {"mode": mode, "subagent_mode": subagent_mode})
+    if goal is not None:
+        start_child(goal=goal)
+    override = Mock(return_value="always")
+    cache = Mock()
+    monkeypatch.setattr(middleware, "conversation_mode_override", override)
+    monkeypatch.setattr(middleware, "_note_cache_request", cache)
+    factory = Factory()
+    use_classifier(monkeypatch, factory)
+
+    request = child_request()
+    assert middleware.on_llm_request(**ctx(request=request)) is None
+    assert request == child_request()
+    assert not factory.instances
+    assert middleware.session_state() == {}
+    override.assert_not_called()
+    cache.assert_not_called()
+
+
+def test_marked_child_without_goal_cannot_reuse_old_decision(monkeypatch, marked_child):
+    use_settings(monkeypatch, {"mode": "auto", "subagent_mode": "auto", "max_turns": 1})
+    factory = Factory()
+    use_classifier(monkeypatch, factory)
+    start_child(goal="local goal sentinel")
+    assert middleware.on_llm_request(**ctx(request=child_request())) is not None
+    start_child(child_session_id="another-child")  # Evict the goal, leaving the memo.
+    assert middleware.session_state()
+    assert middleware.on_llm_request(**ctx(request=child_request())) is None
+    assert factory.calls == ["local goal sentinel"]
+
+
+def test_host_without_delegation_api_keeps_hook_based_routing(monkeypatch):
+    monkeypatch.setitem(sys.modules, "agent.delegation_context", None)
+    use_settings(monkeypatch, {"mode": "auto", "subagent_mode": "auto"})
+    factory = Factory()
+    use_classifier(monkeypatch, factory)
+    start_child(goal="local goal sentinel")
+    for session in ("child-1", "ordinary"):
+        assert middleware.on_llm_request(**ctx(session=session, request=child_request()))
+    assert factory.calls == ["local goal sentinel", child_request()["messages"][-1]["content"]]
 
 
 def test_stale_child_registration_is_evicted_by_bound(monkeypatch):

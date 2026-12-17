@@ -830,16 +830,10 @@ def on_subagent_start(parent_session_id: Optional[str] = None,
                       child_session_id: Optional[str] = None,
                       child_goal: Optional[str] = None,
                       **kwargs: Any) -> None:
-    """Verified hook: remember which session ids are subagents, and their goal.
-
-    Both kwargs come straight from ``tools/delegate_tool.py``; the goal is stored
-    verbatim because it IS the parent's own terse description of the work — the
-    text a classifier should read. A child with no goal is not registered: the
-    fallback (its own prompt) is no worse than not routing it at all.
-    """
-    if not child_session_id:
+    """Remember the parent-written goal in this plugin instance."""
+    if not child_session_id or not isinstance(child_goal, str):
         return
-    goal = str(child_goal or "").strip()
+    goal = child_goal.strip()
     if not goal:
         return
     with _lock:
@@ -869,9 +863,17 @@ def _child_cap() -> int:
 
 
 def _child_goal(session_id: str) -> Optional[str]:
-    """The parent's goal for *session_id*, or ``None`` when it is not a child."""
+    """Return the locally registered goal for this exact session, if available."""
     with _lock:
-        return _CHILD_GOALS.get(str(session_id))
+        return _CHILD_GOALS.get(session_id)
+
+
+def _is_delegated_child() -> bool:
+    try:
+        from agent.delegation_context import is_delegated_child_context
+    except ImportError:
+        return False  # Older hosts only identify children through lifecycle hooks.
+    return is_delegated_child_context()
 
 
 # ── settings ────────────────────────────────────────────────────────────────
@@ -2619,7 +2621,13 @@ def on_llm_request(**kwargs: Any) -> Optional[Dict[str, Any]]:
     _TLS.dynamic = None
     _TLS.trial = None
     try:
-        result = _handle(kwargs)
+        session_id = str(kwargs.get("session_id") or "")
+        child_goal = _child_goal(session_id)
+        # The host can mark child execution even when the caller's goal registry
+        # is in another profile or has lost this session. There is no safe prompt fallback.
+        if child_goal is None and _is_delegated_child():
+            return None
+        result = _handle(kwargs, session_id, child_goal)
         _note_trial_request(kwargs, result)
         _note_cache_request(kwargs, result)
         return result
@@ -2711,14 +2719,14 @@ def on_api_request_error(**kwargs: Any) -> None:
         logger.debug("hermes-adaptive-effort: cache statistics error ignored", exc_info=True)
 
 
-def _handle(kwargs: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _handle(kwargs: Dict[str, Any], session_id: str,
+            child_goal: Optional[str]) -> Optional[Dict[str, Any]]:
     request = kwargs.get("request")
     if not isinstance(request, dict):
         return None
 
     settings = _settings()
     _sync_cli_status(settings)
-    session_id = str(kwargs.get("session_id") or "")
     provider = kwargs.get("provider")
     model = kwargs.get("model")
     api_mode = kwargs.get("api_mode")
@@ -2738,7 +2746,7 @@ def _handle(kwargs: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     _TLS.dynamic = dynamic_info
     # A conversation override replaces the default mode for a parent session only;
     # children keep subagent_mode. The store is read outside _lock and fails open.
-    if session_id and _child_goal(session_id) is None:
+    if session_id and child_goal is None:
         override = conversation_mode_override(_history_identity(session_id)[1])
         if override is not None:
             settings = dict(settings, mode=override, mode_source="conversation")
@@ -2777,7 +2785,6 @@ def _handle(kwargs: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     # A subagent is classified from the goal its PARENT wrote, not from its own
     # first prompt. subagent_mode is a second, independent gate: the session mode
     # alone never starts rewriting children's effort.
-    child_goal = _child_goal(session_id)
     if child_goal is not None and settings["subagent_mode"] == "off":
         return None
     if child_goal is not None:

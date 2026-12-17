@@ -66,6 +66,8 @@ The 2026-10-14 branch `feat/nace-drex-scorer` adds a sixth scorer, `nace` (Nace 
 
 ## Operational follow-up
 
+Profile-routed specialists keep their existing effort when the receiving profile has no locally registered goal. The [subagent contract](CONTRACTS.md#subagents) describes the guard and the host capability needed for cross-profile Auto.
+
 - Ox Alpha / `x-preview-f-free` is a retired route. Keep its earlier rejection observations in historical reports rather than current user-facing warnings. The operator reported on 2026-10-07 that it had been unavailable for at least a month; it is absent from the [current Zen model table](https://opencode.ai/docs/zen/#endpoints). The exact removal date was not independently established.
 - Treat provider availability, scorer quality, cache effects and net savings as separate measurements.
 - Distinguish route acceptance from reasoning-budget changes and answer quality.

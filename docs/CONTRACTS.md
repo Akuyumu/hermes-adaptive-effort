@@ -292,7 +292,11 @@ Unsupported-control codes: `reasoning_disabled`, `effort_control_unsupported`, `
 
 ## Subagents
 
-A registered child is classified from its parent's goal only when both the main mode and `subagent_mode` permit routing. A parent's per-conversation override does not apply to children. Child decisions use their own session/turn identity. Goals live transiently in a separate bounded registry and are excluded from logs/status.
+A locally registered child is classified from its parent's goal only when both the main mode and `subagent_mode` permit routing. A parent's per-conversation override does not apply to children. Child decisions use their own session/turn identity. Goals live transiently in a separate bounded registry per plugin instance and are excluded from logs/status.
+
+On hosts exposing `agent.delegation_context.is_delegated_child_context()`, a marked child request without a valid goal for its exact session in that registry skips scoring and request bookkeeping. This covers a different profile, a rotated session without a fresh registration, and follow-up or schema-retry turns whenever the local goal is missing. Older hosts retain hook-based child identification.
+
+Cross-profile Auto would require a host API that explicitly authorizes and delivers the parent-written goal in the receiving profile, scoped to the delegation across its turns and session rotations. The child flag only identifies delegated execution.
 
 ## Commands and status schemas
 

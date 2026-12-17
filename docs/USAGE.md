@@ -55,7 +55,9 @@ All reuse depends on the decision remaining in bounded memory. Reset, reload or 
 
 ### Subagents
 
-Set `subagent_mode` independently if child routing is wanted. Both the main mode and the child mode must be active. The plugin classifies a registered child from the goal written by its parent, using the same route and failure rules.
+Set `subagent_mode` independently if child routing is wanted. Both the main mode and the child mode must be active. The plugin classifies a locally registered child from the goal written by its parent, using the same route and failure rules.
+
+Hermes fires the registration hook in the caller's profile. A specialist running in a different profile keeps its existing effort, even with both modes set to `auto`. A same-profile child also keeps its existing effort if Hermes marks it as delegated and its current session has lost the goal after rotation or eviction.
 
 ## Check readiness without spending a scorer call
 
